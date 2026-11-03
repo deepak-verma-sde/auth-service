@@ -148,6 +148,7 @@ public class SecurityConfigMasters {
 						.requestMatchers(new AntPathRequestMatcher("/Controllers/**")).permitAll()
 
 						.requestMatchers(new AntPathRequestMatcher("/kafka/**")).permitAll()
+						.requestMatchers(new AntPathRequestMatcher("/auth/**")).permitAll()
 
 						/* ---------- ROLE BASED APIs ---------- */
 
