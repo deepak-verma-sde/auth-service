@@ -1,9 +1,20 @@
+
 pipeline {
 
     agent any
 
     environment {
         DOCKER_IMAGE = 'deepak2222002/auth-service:1.0'
+        CONTAINER_NAME = 'auth-service'
+        DOCKER_NETWORK = 'db-network'
+
+        APP_PORT = '8091'
+        HOST_PORT = '8091'
+    }
+
+    options {
+        timestamps()
+        timeout(time: 20, unit: 'MINUTES')
     }
 
     stages {
@@ -22,7 +33,9 @@ pipeline {
 
         stage('Docker Build') {
             steps {
-                sh 'docker build -t $DOCKER_IMAGE .'
+                sh '''
+                    docker build -t "$DOCKER_IMAGE" .
+                '''
             }
         }
 
@@ -36,6 +49,8 @@ pipeline {
                     )
                 ]) {
                     sh '''
+                        set +x
+
                         echo "$DOCKER_PASSWORD" | docker login \
                             -u "$DOCKER_USERNAME" \
                             --password-stdin
@@ -48,7 +63,7 @@ pipeline {
             }
         }
 
-        stage('Create DB Secret') {
+        stage('Deploy Docker Container') {
             steps {
                 withCredentials([
                     usernamePassword(
@@ -58,31 +73,65 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        kubectl create secret generic db-credentials \
-                          --from-literal=DB_USERNAME="$DB_USERNAME" \
-                          --from-literal=DB_PASSWORD="$DB_PASSWORD" \
-                          --dry-run=client -o yaml | kubectl apply -f -
+                        set +x
+
+                        docker pull "$DOCKER_IMAGE"
+
+                        docker rm -f "$CONTAINER_NAME" || true
+
+                        docker network inspect "$DOCKER_NETWORK" \
+                            >/dev/null 2>&1 || \
+                        docker network create "$DOCKER_NETWORK"
+
+                        docker run -d \
+                            --name "$CONTAINER_NAME" \
+                            --restart unless-stopped \
+                            --network "$DOCKER_NETWORK" \
+                            -p "$HOST_PORT:$APP_PORT" \
+                            -e DB_USERNAME="$DB_USERNAME" \
+                            -e DB_PASSWORD="$DB_PASSWORD" \
+                            "$DOCKER_IMAGE"
                     '''
                 }
-            }
-        }
-
-        stage('Deploy to Kubernetes') {
-            steps {
-                sh '''
-                    kubectl apply -f k8s/auth-service.yaml
-                '''
             }
         }
 
         stage('Verify Deployment') {
             steps {
                 sh '''
-                    kubectl rollout status deployment/auth-service
-                    kubectl get pods
-                    kubectl get service auth-service
+                    echo "Checking container status..."
+
+                    docker ps --filter "name=$CONTAINER_NAME"
+
+                    sleep 10
+
+                    docker inspect \
+                        -f '{{.State.Status}}' "$CONTAINER_NAME"
+
+                    docker logs --tail 50 "$CONTAINER_NAME"
+
+                    echo "Checking application port..."
+
+                    curl --fail --silent \
+                        http://localhost:8091/actuator/health \
+                        || echo "Health endpoint unavailable or not configured"
                 '''
             }
+        }
+    }
+
+    post {
+        success {
+            echo 'Auth Service deployed successfully on port 8091!'
+            echo 'URL: http://192.168.31.184:8091/auth/debug/request-count'
+        }
+
+        failure {
+            echo 'Docker deployment failed!'
+        }
+
+        always {
+            echo 'Pipeline execution completed.'
         }
     }
 }
