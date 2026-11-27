@@ -4,12 +4,15 @@ pipeline {
     agent any
 
     environment {
+
         DOCKER_IMAGE = 'deepak2222002/auth-service:1.0'
         CONTAINER_NAME = 'auth-service'
         DOCKER_NETWORK = 'db-network'
 
         APP_PORT = '8091'
         HOST_PORT = '8091'
+
+        CORS_ALLOWED_ORIGINS = 'http://localhost:3000,http://localhost:8090,http://localhost:8081'
     }
 
     options {
@@ -83,15 +86,16 @@ pipeline {
                             >/dev/null 2>&1 || \
                         docker network create "$DOCKER_NETWORK"
 
-                       docker run -d \
-					    --name "$CONTAINER_NAME" \
-					    --restart unless-stopped \
-					    --network "$DOCKER_NETWORK" \
-					    -p "$HOST_PORT:$APP_PORT" \
-					    -e DB_URL="jdbc:sqlserver://sqlserver:1433;databaseName=jobportal;encrypt=true;trustServerCertificate=true" \
-					    -e DB_USERNAME="$DB_USERNAME" \
-					    -e DB_PASSWORD="$DB_PASSWORD" \
-					    "$DOCKER_IMAGE"
+                        docker run -d \
+                            --name "$CONTAINER_NAME" \
+                            --restart unless-stopped \
+                            --network "$DOCKER_NETWORK" \
+                            -p "$HOST_PORT:$APP_PORT" \
+                            -e DB_URL="jdbc:sqlserver://sqlserver:1433;databaseName=jobportal;encrypt=true;trustServerCertificate=true" \
+                            -e DB_USERNAME="$DB_USERNAME" \
+                            -e DB_PASSWORD="$DB_PASSWORD" \
+                            -e CORS_ALLOWED_ORIGINS="$CORS_ALLOWED_ORIGINS" \
+                            "$DOCKER_IMAGE"
                     '''
                 }
             }
@@ -116,14 +120,21 @@ pipeline {
                     curl --fail --silent \
                         http://localhost:8091/actuator/health \
                         || echo "Health endpoint unavailable or not configured"
+
+                    echo "Checking CORS configuration..."
+
+                    docker exec "$CONTAINER_NAME" \
+                        printenv CORS_ALLOWED_ORIGINS
                 '''
             }
         }
     }
 
     post {
+
         success {
             echo 'Auth Service deployed successfully on port 8091!'
+            echo 'CORS configuration applied successfully!'
             echo 'URL: http://192.168.31.184:8091/auth/debug/request-count'
         }
 
