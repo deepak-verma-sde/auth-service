@@ -83,14 +83,15 @@ pipeline {
                             >/dev/null 2>&1 || \
                         docker network create "$DOCKER_NETWORK"
 
-                        docker run -d \
-                            --name "$CONTAINER_NAME" \
-                            --restart unless-stopped \
-                            --network "$DOCKER_NETWORK" \
-                            -p "$HOST_PORT:$APP_PORT" \
-                            -e DB_USERNAME="$DB_USERNAME" \
-                            -e DB_PASSWORD="$DB_PASSWORD" \
-                            "$DOCKER_IMAGE"
+                       docker run -d \
+					    --name "$CONTAINER_NAME" \
+					    --restart unless-stopped \
+					    --network "$DOCKER_NETWORK" \
+					    -p "$HOST_PORT:$APP_PORT" \
+					    -e DB_URL="jdbc:sqlserver://sqlserver:1433;databaseName=jobportal;encrypt=true;trustServerCertificate=true" \
+					    -e DB_USERNAME="$DB_USERNAME" \
+					    -e DB_PASSWORD="$DB_PASSWORD" \
+					    "$DOCKER_IMAGE"
                     '''
                 }
             }
